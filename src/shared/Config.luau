@@ -3,7 +3,7 @@ local Config = {}
 
 Config.TEMPO_PARA_VOLTAR = 2
 Config.INTERVALO_ENTRE_GOLPES = 0.08
-Config.DISTANCIA_DO_GOLPE = 40
+Config.ALCANCE_DO_SOCO = 10 -- da câmera até a parede do cofre
 
 Config.CHANCE_DE_CRITICO = 0.1
 Config.MULTIPLICADOR_CRITICO = 3
@@ -11,7 +11,7 @@ Config.TEMPO_DO_COMBO = 1.5 -- segundos sem bater até o combo zerar
 Config.COMBO_MAXIMO = 50 -- cada golpe seguido dá +1% de dano, até este limite
 
 Config.INTERVALO_DA_LUVA = 0.2
-Config.ALCANCE_DA_LUVA = 22
+Config.ALCANCE_DA_LUVA = 10
 
 Config.MAXIMO_DE_MOEDAS = 1e15
 

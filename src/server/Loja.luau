@@ -44,6 +44,7 @@ local function enfeitarVIP(jogador, personagem)
 	placa.Size = UDim2.fromOffset(80, 28)
 	placa.StudsOffsetWorldSpace = Vector3.new(0, 3.2, 0)
 	placa.MaxDistance = 80
+	placa.PlayerToHideFrom = jogador -- em primeira pessoa atrapalharia o próprio dono
 	local texto = Instance.new("TextLabel")
 	texto.Size = UDim2.fromScale(1, 1)
 	texto.BackgroundTransparency = 1

@@ -38,7 +38,6 @@ local metodos = {}
 local Instancia = {}
 local function nova(classe)
 	local o = { ClassName = classe, Name = classe, filhos = {}, atributos = {}, p = {} }
-	if classe == "ClickDetector" then o.p.MouseClick = sinal() end
 	if classe == "RemoteEvent" then o.p.OnServerEvent = sinal(); o.enviados = {} end
 	return setmetatable(o, Instancia)
 end
@@ -117,6 +116,7 @@ local function servidor(estudio, comIds)
 	function require_(m) if cache[m] == nil then cache[m] = carregar(m.Name, m) end return cache[m] end
 	local cfg = filho(rs, "ModuleScript", "Config")
 	S.efeito, S.forca, S.acao = filho(rs, "RemoteEvent", "Efeito"), filho(rs, "RemoteEvent", "MelhorarForca"), filho(rs, "RemoteEvent", "Acao")
+	S.socar = filho(rs, "RemoteEvent", "Socar")
 	pasta.Name = "Servidor"; pasta.Parent = sss
 	for _, n in { "Dados", "Estado", "Loja", "Mapa", "Vitrine" } do filho(pasta, "ModuleScript", n) end
 	S.Config = require_(cfg)
@@ -137,7 +137,11 @@ local function servidor(estudio, comIds)
 	end
 	function S.sair(j) jogadores.PlayerRemoving:Disparar(j); j.Parent = nil end
 	function S.fechar() task.spawn(fechar) end
-	function S.ir(j, i) local c = ws:FindFirstChild(S.Config.Cofres[i].nome); j.Character.HumanoidRootPart.Position = c.Corpo.Position + vec(0, 0, c.Corpo.Size.Z / 2 + 5); return c.ClickDetector.MouseClick end
+	function S.ir(j, i)
+		local c = ws.Cofres:FindFirstChild(S.Config.Cofres[i].nome)
+		j.Character.HumanoidRootPart.Position = c.Corpo.Position + vec(0, 0, c.Corpo.Size.Z / 2 + 5)
+		return { Disparar = function(_, quem) S.socar.OnServerEvent:Disparar(quem, c) end }
+	end
 	function S.recibo(j, produto, compra) local r; task.spawn(function() r = mps.ProcessReceipt({ PlayerId = j.UserId, ProductId = produto, PurchaseId = compra }) end); avancar(10); return r end
 	return S
 end
@@ -159,6 +163,11 @@ conferir("comprar força no máximo", d.forca > 5 and d.moedas >= 0)
 local longe = A.ir(j, 1); j.Character.HumanoidRootPart.Position = vec(500, 0, 0)
 local antes = #A.efeito.enviados; avancar(3); longe:Disparar(j)
 conferir("não bate de longe", #A.efeito.enviados == antes)
+for i = 1, #A.Config.Cofres do
+	local soco = A.ir(j, i); avancar(3); antes = #A.efeito.enviados; soco:Disparar(j)
+	conferir("de perto alcança o " .. A.Config.Cofres[i].nome, #A.efeito.enviados > antes)
+end
+A.socar.OnServerEvent:Disparar(j, nil); A.socar.OnServerEvent:Disparar(j, "x"); A.socar.OnServerEvent:Disparar(j, j)
 d.itens = { ["5_5"] = 1 }; d.moedas = A.Config.custoDoRenascimento(0) - 1
 A.acao.OnServerEvent:Disparar(j, "Renascer"); conferir("não renasce sem dinheiro", d.renascimentos == 0)
 d.moedas += 1; A.acao.OnServerEvent:Disparar(j, "Renascer")

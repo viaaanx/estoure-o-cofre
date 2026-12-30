@@ -5,6 +5,7 @@ local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local acao = ReplicatedStorage:WaitForChild("Acao")
@@ -14,6 +15,7 @@ local placar = jogador:WaitForChild("leaderstats")
 local moedas = placar:WaitForChild("Moedas")
 local renascimentos = placar:WaitForChild("Renascimentos")
 
+local TEM_TECLADO = UserInputService.KeyboardEnabled
 local BRANCO = Color3.new(1, 1, 1)
 local FUNDO = Color3.fromRGB(32, 34, 52)
 local CARTAO = Color3.fromRGB(50, 53, 78)
@@ -105,8 +107,17 @@ local function criarPainel(nome, titulo, largura, altura)
 	ajustar()
 
 	criarTexto(painel, UDim2.new(1, -120, 0, 44), UDim2.fromOffset(60, 8), titulo, 28)
-	criarBotao(painel, UDim2.fromOffset(40, 40), UDim2.new(1, -50, 0, 10), "X", Color3.fromRGB(220, 65, 65), function()
+	local fechar = criarBotao(painel, UDim2.fromOffset(40, 40), UDim2.new(1, -50, 0, 10), "X", Color3.fromRGB(220, 65, 65), function()
 		painel.Visible = false
+	end)
+	fechar.Modal = true -- solta o mouse da primeira pessoa enquanto o painel está aberto
+	-- Avisa os punhos: com painel aberto o cursor aparece e o clique não é soco.
+	painel:GetPropertyChangedSignal("Visible"):Connect(function()
+		local aberto = false
+		for _, outro in paineis do
+			aberto = aberto or outro.Visible
+		end
+		jogador:SetAttribute("PainelAberto", aberto)
 	end)
 	paineis[nome] = painel
 	return painel
@@ -292,10 +303,16 @@ pilha.VerticalAlignment = Enum.VerticalAlignment.Center
 pilha.SortOrder = Enum.SortOrder.LayoutOrder
 pilha.Parent = barra
 
+local TECLAS = {
+	[Enum.KeyCode.L] = "Loja",
+	[Enum.KeyCode.C] = "Colecao",
+	[Enum.KeyCode.R] = "Renascer",
+}
+
 for indice, dados in {
-	{ nome = "Loja", texto = "Loja", cor = VERDE },
-	{ nome = "Colecao", texto = "Coleção", cor = Color3.fromRGB(70, 140, 240) },
-	{ nome = "Renascer", texto = "Renascer", cor = ROXO },
+	{ nome = "Loja", texto = if TEM_TECLADO then "[L] Loja" else "Loja", cor = VERDE },
+	{ nome = "Colecao", texto = if TEM_TECLADO then "[C] Coleção" else "Coleção", cor = Color3.fromRGB(70, 140, 240) },
+	{ nome = "Renascer", texto = if TEM_TECLADO then "[R] Renascer" else "Renascer", cor = ROXO },
 } do
 	local botao = criarBotao(barra, UDim2.fromOffset(120, 44), UDim2.new(), dados.texto, dados.cor, function()
 		alternar(dados.nome)
@@ -312,9 +329,23 @@ local function atualizarLuva()
 	local ligada = jogador:GetAttribute("LuvaLigada") == true
 	botaoDaLuva.Visible = jogador:GetAttribute("Passe_LuvaAutomatica") == true
 	botaoDaLuva.Text = if ligada then "Luva: ligada" else "Luva: desligada"
+	if TEM_TECLADO then
+		botaoDaLuva.Text = "[G] " .. botaoDaLuva.Text
+	end
 	botaoDaLuva.TextSize = 15
 	botaoDaLuva.BackgroundColor3 = if ligada then Color3.fromRGB(235, 80, 80) else CINZA
 end
 jogador:GetAttributeChangedSignal("LuvaLigada"):Connect(atualizarLuva)
 jogador:GetAttributeChangedSignal("Passe_LuvaAutomatica"):Connect(atualizarLuva)
 atualizarLuva()
+
+UserInputService.InputBegan:Connect(function(entrada, naInterface)
+	if naInterface then
+		return
+	end
+	if TECLAS[entrada.KeyCode] then
+		alternar(TECLAS[entrada.KeyCode])
+	elseif entrada.KeyCode == Enum.KeyCode.G then
+		acao:FireServer("Luva")
+	end
+end)

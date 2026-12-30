@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local efeito = ReplicatedStorage:WaitForChild("Efeito")
 local melhorarForca = ReplicatedStorage:WaitForChild("MelhorarForca")
+local socar = ReplicatedStorage:WaitForChild("Socar")
 local acao = ReplicatedStorage:WaitForChild("Acao")
 
 local Servidor = script.Parent:WaitForChild("Servidor")
@@ -20,6 +21,11 @@ local aleatorio = Random.new()
 local ultimoGolpe = {}
 local combos = {}
 local cofres = {}
+local cofrePorModelo = {}
+
+local pastaDosCofres = Instance.new("Folder")
+pastaDosCofres.Name = "Cofres"
+pastaDosCofres.Parent = workspace
 
 ---------------------------------------------------------------- jogadores
 
@@ -191,9 +197,7 @@ local function criarCofre(indiceDoCofre, dados, x)
 
 	local placa, barra, texto = criarPlaca(corpo, dados)
 
-	local clique = Instance.new("ClickDetector")
-	clique.MaxActivationDistance = Config.DISTANCIA_DO_GOLPE
-	clique.Parent = modelo
+	modelo:SetAttribute("VidaMaxima", dados.vida)
 
 	local vida = dados.vida
 	local quebrado = false
@@ -201,6 +205,7 @@ local function criarCofre(indiceDoCofre, dados, x)
 
 	local function atualizarAparencia()
 		local proporcao = vida / dados.vida
+		modelo:SetAttribute("Vida", vida)
 		corpo.Color = dados.cor:Lerp(COR_QUASE_ESTOURANDO, 1 - proporcao)
 		luz.Brightness = (1 - proporcao) * 6
 		barra.Size = UDim2.fromScale(proporcao, 1)
@@ -212,11 +217,11 @@ local function criarCofre(indiceDoCofre, dados, x)
 			if peca:IsA("BasePart") then
 				peca.Transparency = if visivel then 0 else 1
 				peca.CanCollide = visivel
+				peca.CanQuery = visivel -- estourado, sai da mira
 			end
 		end
 		placa.Enabled = visivel
 		luz.Enabled = visivel
-		clique.MaxActivationDistance = if visivel then Config.DISTANCIA_DO_GOLPE else 0
 	end
 
 	-- Cada um ganha pela parte do dano que causou, com sorteio próprio.
@@ -267,6 +272,17 @@ local function criarCofre(indiceDoCofre, dados, x)
 		quebrado = false
 	end
 
+	-- Da posição até a parede mais próxima, não até o centro: os cofres têm tamanhos bem diferentes.
+	local function distanciaAte(posicao)
+		local d = posicao - corpo.Position
+		local fora = Vector3.new(
+			math.max(0, math.abs(d.X) - t / 2),
+			math.max(0, math.abs(d.Y) - t / 2),
+			math.max(0, math.abs(d.Z) - t / 2)
+		)
+		return fora.Magnitude
+	end
+
 	local function golpear(jogador)
 		local progresso = Dados.pegar(jogador)
 		local personagem = jogador.Character
@@ -274,7 +290,8 @@ local function criarCofre(indiceDoCofre, dados, x)
 		if quebrado or not progresso or not raiz then
 			return
 		end
-		if (raiz.Position - corpo.Position).Magnitude > Config.DISTANCIA_DO_GOLPE + t then
+		-- A folga cobre a diferença entre a câmera e o corpo, e o atraso da rede.
+		if distanciaAte(raiz.Position) > Config.ALCANCE_DO_SOCO + 4 then
 			return
 		end
 
@@ -303,13 +320,13 @@ local function criarCofre(indiceDoCofre, dados, x)
 		end
 	end
 
-	clique.MouseClick:Connect(golpear)
-
 	atualizarAparencia()
-	modelo.Parent = workspace
-	table.insert(cofres, { corpo = corpo, raio = t / 2, golpear = golpear, inteiro = function()
+	modelo.Parent = pastaDosCofres
+	local cofre = { distanciaAte = distanciaAte, golpear = golpear, inteiro = function()
 		return not quebrado
-	end })
+	end }
+	table.insert(cofres, cofre)
+	cofrePorModelo[modelo] = cofre
 end
 
 -- Enfileira os cofres da esquerda para a direita, centralizados no mapa.
@@ -326,6 +343,14 @@ for indice, dados in Config.Cofres do
 end
 
 ---------------------------------------------------------------- partida
+
+-- O cliente só diz em qual cofre mirou. Distância, ritmo e dano são conferidos em golpear.
+socar.OnServerEvent:Connect(function(jogador, modelo)
+	local cofre = modelo and cofrePorModelo[modelo]
+	if cofre then
+		cofre.golpear(jogador)
+	end
+end)
 
 Mapa.iniciar(largura)
 Vitrine.iniciar()
@@ -367,7 +392,7 @@ task.spawn(function()
 			if raiz and jogador:GetAttribute("LuvaLigada") and Estado.temPasse(jogador, "LuvaAutomatica") then
 				local perto, menor = nil, Config.ALCANCE_DA_LUVA
 				for _, cofre in cofres do
-					local distancia = (raiz.Position - cofre.corpo.Position).Magnitude - cofre.raio
+					local distancia = cofre.distanciaAte(raiz.Position)
 					if cofre.inteiro() and distancia < menor then
 						perto, menor = cofre, distancia
 					end

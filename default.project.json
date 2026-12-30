@@ -28,7 +28,8 @@
       "Config": { "$path": "src/shared/Config.luau" },
       "Efeito": { "$className": "RemoteEvent" },
       "MelhorarForca": { "$className": "RemoteEvent" },
-      "Acao": { "$className": "RemoteEvent" }
+      "Acao": { "$className": "RemoteEvent" },
+      "Socar": { "$className": "RemoteEvent" }
     },
     "ServerScriptService": {
       "$className": "ServerScriptService",
@@ -44,9 +45,13 @@
     },
     "StarterPlayer": {
       "$className": "StarterPlayer",
+      "$properties": {
+        "CameraMode": "LockFirstPerson"
+      },
       "StarterPlayerScripts": {
         "$className": "StarterPlayerScripts",
         "Interface": { "$path": "src/client/Interface.client.luau" },
+        "Punhos": { "$path": "src/client/Punhos.client.luau" },
         "Paineis": { "$path": "src/client/Paineis.client.luau" }
       }
     }

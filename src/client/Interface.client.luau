@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local efeito = ReplicatedStorage:WaitForChild("Efeito")
@@ -16,6 +17,8 @@ local moedas = placar:WaitForChild("Moedas")
 local forca = placar:WaitForChild("Força")
 local renascimentos = placar:WaitForChild("Renascimentos")
 
+-- Em primeira pessoa o mouse fica preso na mira, então no computador tudo tem tecla.
+local TEM_TECLADO = UserInputService.KeyboardEnabled
 local AMARELO = Color3.fromRGB(255, 205, 50)
 
 local function animar(objeto, tempo, alvo, estilo)
@@ -68,7 +71,7 @@ local botao, escalaBotao = criarTexto("TextButton", UDim2.fromOffset(280, 64), U
 botao.BackgroundTransparency = 0
 local botaoMaximo = criarTexto("TextButton", UDim2.fromOffset(84, 64), UDim2.new(0.5, 190, 1, -110), Color3.new(1, 1, 1))
 botaoMaximo.BackgroundTransparency = 0
-botaoMaximo.Text = "MÁX"
+botaoMaximo.Text = if TEM_TECLADO then "[Q] MÁX" else "MÁX"
 
 for _, alvo in { botao, botaoMaximo } do
 	local canto = Instance.new("UICorner")
@@ -94,7 +97,7 @@ end
 local function atualizarTela()
 	local custo = Config.custoDaForca(forca.Value)
 	contador.Text = "$ " .. Config.abreviar(moedas.Value)
-	botao.Text = "Força " .. forca.Value .. " > " .. (forca.Value + 1) .. "   $" .. Config.abreviar(custo)
+	botao.Text = (if TEM_TECLADO then "[E] " else "") .. "Força " .. forca.Value .. " > " .. (forca.Value + 1) .. "   $" .. Config.abreviar(custo)
 	botao.BackgroundColor3 = if moedas.Value >= custo
 		then Color3.fromRGB(50, 180, 80)
 		else Color3.fromRGB(95, 95, 110)
@@ -108,9 +111,12 @@ local function atualizarTela()
 
 	-- Sempre mostra o próximo passo.
 	if renascimentos.Value < Config.MAXIMO_DE_RENASCIMENTOS and moedas.Value >= Config.custoDoRenascimento(renascimentos.Value) then
-		objetivo.Text = "Você já pode RENASCER! Botão roxo à esquerda"
+		objetivo.Text = if TEM_TECLADO then "Você já pode RENASCER! Aperte R" else "Você já pode RENASCER! Botão roxo à esquerda"
 	elseif forca.Value == 1 and renascimentos.Value == 0 then
-		objetivo.Text = if moedas.Value >= custo then "Agora toque em Força!" else "Clique no Cofre de Lata até ele estourar!"
+		objetivo.Text = if moedas.Value < custo
+			then "Chegue perto do Cofre de Lata e soque até ele estourar!"
+			elseif TEM_TECLADO then "Agora aperte E para ficar mais forte!"
+			else "Agora toque em Força!"
 	else
 		objetivo.Text = ""
 	end
@@ -140,6 +146,16 @@ botao.Activated:Connect(function()
 end)
 botaoMaximo.Activated:Connect(function()
 	melhorarForca:FireServer(true)
+end)
+UserInputService.InputBegan:Connect(function(entrada, naInterface)
+	if naInterface then
+		return
+	end
+	if entrada.KeyCode == Enum.KeyCode.E then
+		melhorarForca:FireServer()
+	elseif entrada.KeyCode == Enum.KeyCode.Q then
+		melhorarForca:FireServer(true)
+	end
 end)
 
 atualizarTela()
@@ -247,9 +263,9 @@ function efeitos.Golpe(modelo, dano, critico, autor, sequencia)
 	end
 	-- Número e som só para quem bateu: com o servidor cheio, a tela ficaria ilegível.
 	if autor == jogador then
-		local corpo = modelo.PrimaryPart
-		local lado = (math.random() - 0.5) * corpo.Size.X
-		numeroDeDano(corpo.Position + Vector3.new(lado, 0, corpo.Size.Z / 2 + 1), dano, critico)
+		-- O número sai na frente dos olhos: o centro de um cofre grande fica fora da vista.
+		local lugar = workspace.CurrentCamera.CFrame * CFrame.new((math.random() - 0.5) * 4, 0.8, -7)
+		numeroDeDano(lugar.Position, dano, critico)
 		tocar("rbxasset://sounds/snap.mp3", if critico then 0.8 else 0.4, 0.8 + sequencia * 0.012 + math.random() * 0.2)
 		if sequencia >= 5 then
 			mostrarTexto(combo, "COMBO x" .. sequencia, Color3.fromRGB(255, 140, 50), Config.TEMPO_DO_COMBO)
