@@ -1,0 +1,13 @@
+# Arquivos do Roblox Studio
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+
+# Rojo / Luau
+sourcemap.json
+
+# Sistema e editor
+.DS_Store
+Thumbs.db
+.vscode/
