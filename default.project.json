@@ -19,24 +19,25 @@
         "$properties": {
           "Anchored": true,
           "Size": [12, 1, 12],
-          "Position": [0, 0.5, 25]
+          "Position": [0, 0.5, 40]
         }
-      },
-      "Cofre": {
-        "$className": "Part",
-        "$properties": {
-          "Anchored": true,
-          "Size": [6, 6, 6],
-          "Position": [0, 3, 0],
-          "Color": [0.6, 0.6, 0.65],
-          "Material": "Metal"
-        },
-        "ClickDetector": {
-          "$className": "ClickDetector"
-        },
-        "Script": {
-          "$path": "src/cofre/Cofre.server.luau"
-        }
+      }
+    },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Config": { "$path": "src/shared/Config.luau" },
+      "Efeito": { "$className": "RemoteEvent" },
+      "MelhorarForca": { "$className": "RemoteEvent" }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "Jogo": { "$path": "src/server/Jogo.server.luau" }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "Interface": { "$path": "src/client/Interface.client.luau" }
       }
     }
   }
