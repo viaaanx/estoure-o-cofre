@@ -1,7 +1,9 @@
 -- Interface e efeitos: só aparência, nada daqui dá moeda.
+local CollectionService = game:GetService("CollectionService")
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
@@ -12,6 +14,7 @@ local jogador = Players.LocalPlayer
 local placar = jogador:WaitForChild("leaderstats")
 local moedas = placar:WaitForChild("Moedas")
 local forca = placar:WaitForChild("Força")
+local renascimentos = placar:WaitForChild("Renascimentos")
 
 local AMARELO = Color3.fromRGB(255, 205, 50)
 
@@ -63,15 +66,25 @@ local anuncio = criarTexto("TextLabel", UDim2.fromScale(0.7, 0.06), UDim2.fromSc
 
 local botao, escalaBotao = criarTexto("TextButton", UDim2.fromOffset(280, 64), UDim2.new(0.5, 0, 1, -110), Color3.new(1, 1, 1))
 botao.BackgroundTransparency = 0
-local canto = Instance.new("UICorner")
-canto.CornerRadius = UDim.new(0, 14)
-canto.Parent = botao
-local margem = Instance.new("UIPadding")
-margem.PaddingTop = UDim.new(0, 10)
-margem.PaddingBottom = UDim.new(0, 10)
-margem.PaddingLeft = UDim.new(0, 14)
-margem.PaddingRight = UDim.new(0, 14)
-margem.Parent = botao
+local botaoMaximo = criarTexto("TextButton", UDim2.fromOffset(84, 64), UDim2.new(0.5, 190, 1, -110), Color3.new(1, 1, 1))
+botaoMaximo.BackgroundTransparency = 0
+botaoMaximo.Text = "MÁX"
+
+for _, alvo in { botao, botaoMaximo } do
+	local canto = Instance.new("UICorner")
+	canto.CornerRadius = UDim.new(0, 14)
+	canto.Parent = alvo
+	local margem = Instance.new("UIPadding")
+	margem.PaddingTop = UDim.new(0, 10)
+	margem.PaddingBottom = UDim.new(0, 10)
+	margem.PaddingLeft = UDim.new(0, 14)
+	margem.PaddingRight = UDim.new(0, 14)
+	margem.Parent = alvo
+end
+
+local renda = criarTexto("TextLabel", UDim2.fromOffset(320, 22), UDim2.new(0.5, 0, 0, 88), Color3.fromRGB(150, 240, 160))
+local objetivo = criarTexto("TextLabel", UDim2.fromOffset(420, 26), UDim2.new(0.5, 0, 1, -164), Color3.new(1, 1, 1))
+local combo, escalaCombo = criarTexto("TextLabel", UDim2.fromOffset(200, 40), UDim2.new(0.5, 0, 0.62, 0), Color3.fromRGB(255, 140, 50))
 
 local function pular(escala, tamanho)
 	escala.Scale = tamanho
@@ -85,12 +98,36 @@ local function atualizarTela()
 	botao.BackgroundColor3 = if moedas.Value >= custo
 		then Color3.fromRGB(50, 180, 80)
 		else Color3.fromRGB(95, 95, 110)
+	botaoMaximo.BackgroundColor3 = botao.BackgroundColor3
+
+	local turbo = jogador:GetAttribute("Turbo") or 0
+	renda.Text = "+$" .. string.format("%.1f", jogador:GetAttribute("Renda") or 0) .. "/s da vitrine"
+	if turbo > 0 then
+		renda.Text ..= string.format("  •  Turbo %d:%02d", turbo // 60, turbo % 60)
+	end
+
+	-- Sempre mostra o próximo passo.
+	if renascimentos.Value < Config.MAXIMO_DE_RENASCIMENTOS and moedas.Value >= Config.custoDoRenascimento(renascimentos.Value) then
+		objetivo.Text = "Você já pode RENASCER! Botão roxo à esquerda"
+	elseif forca.Value == 1 and renascimentos.Value == 0 then
+		objetivo.Text = if moedas.Value >= custo then "Agora toque em Força!" else "Clique no Cofre de Lata até ele estourar!"
+	else
+		objetivo.Text = ""
+	end
 end
 
-moedas.Changed:Connect(function()
+local moedasAntes = moedas.Value
+moedas.Changed:Connect(function(valor)
 	atualizarTela()
-	pular(escalaContador, 1.3)
+	-- A renda de cada segundo não faz o contador pular, só os ganhos de verdade.
+	if valor - moedasAntes > (jogador:GetAttribute("Renda") or 0) + 1 then
+		pular(escalaContador, 1.3)
+	end
+	moedasAntes = valor
 end)
+renascimentos.Changed:Connect(atualizarTela)
+jogador:GetAttributeChangedSignal("Turbo"):Connect(atualizarTela)
+jogador:GetAttributeChangedSignal("Renda"):Connect(atualizarTela)
 
 forca.Changed:Connect(function()
 	atualizarTela()
@@ -100,6 +137,9 @@ end)
 
 botao.Activated:Connect(function()
 	melhorarForca:FireServer()
+end)
+botaoMaximo.Activated:Connect(function()
+	melhorarForca:FireServer(true)
 end)
 
 atualizarTela()
@@ -117,13 +157,13 @@ local function tremer(modelo)
 	modelo:PivotTo(origem)
 end
 
-local function numeroDeDano(posicao, dano)
+local function numeroDeDano(posicao, dano, critico)
 	local ponto = Instance.new("Attachment")
 	ponto.Parent = workspace.Terrain
 	ponto.WorldPosition = posicao
 
 	local placa = Instance.new("BillboardGui")
-	placa.Size = UDim2.fromOffset(110, 44)
+	placa.Size = if critico then UDim2.fromOffset(190, 74) else UDim2.fromOffset(110, 44)
 	placa.AlwaysOnTop = true
 	placa.Adornee = ponto
 	placa.Parent = ponto
@@ -133,9 +173,9 @@ local function numeroDeDano(posicao, dano)
 	texto.BackgroundTransparency = 1
 	texto.Font = Enum.Font.FredokaOne
 	texto.TextScaled = true
-	texto.TextColor3 = Color3.new(1, 1, 1)
+	texto.TextColor3 = if critico then Color3.fromRGB(255, 90, 40) else Color3.new(1, 1, 1)
 	texto.TextStrokeTransparency = 0
-	texto.Text = "-" .. Config.abreviar(dano)
+	texto.Text = (if critico then "CRÍTICO! " else "-") .. Config.abreviar(dano)
 	texto.Parent = placa
 
 	animar(placa, 0.7, { StudsOffset = Vector3.new(0, 4, 0) })
@@ -143,11 +183,11 @@ local function numeroDeDano(posicao, dano)
 	Debris:AddItem(ponto, 0.8)
 end
 
-local function moedaVoando(posicao, atraso)
+local function moedaVoando(posicao, atraso, cor)
 	local moeda = Instance.new("Part")
 	moeda.Shape = Enum.PartType.Cylinder
 	moeda.Size = Vector3.new(0.3, 1.4, 1.4)
-	moeda.Color = AMARELO
+	moeda.Color = cor or AMARELO
 	moeda.Material = Enum.Material.Neon
 	moeda.CFrame = CFrame.new(posicao) * CFrame.Angles(0, math.random() * math.pi * 2, 0)
 	moeda.CanTouch = false
@@ -201,14 +241,21 @@ end
 
 local efeitos = {}
 
-function efeitos.Golpe(modelo, dano)
+function efeitos.Golpe(modelo, dano, critico, autor, sequencia)
 	if not modelo or not modelo.PrimaryPart then
 		return
 	end
-	local corpo = modelo.PrimaryPart
-	local lado = (math.random() - 0.5) * corpo.Size.X
-	numeroDeDano(corpo.Position + Vector3.new(lado, 0, corpo.Size.Z / 2 + 1), dano)
-	tocar("rbxasset://sounds/snap.mp3", 0.4, 0.8 + math.random() * 0.4)
+	-- Número e som só para quem bateu: com o servidor cheio, a tela ficaria ilegível.
+	if autor == jogador then
+		local corpo = modelo.PrimaryPart
+		local lado = (math.random() - 0.5) * corpo.Size.X
+		numeroDeDano(corpo.Position + Vector3.new(lado, 0, corpo.Size.Z / 2 + 1), dano, critico)
+		tocar("rbxasset://sounds/snap.mp3", if critico then 0.8 else 0.4, 0.8 + sequencia * 0.012 + math.random() * 0.2)
+		if sequencia >= 5 then
+			mostrarTexto(combo, "COMBO x" .. sequencia, Color3.fromRGB(255, 140, 50), Config.TEMPO_DO_COMBO)
+			pular(escalaCombo, 1.15)
+		end
+	end
 	tremer(modelo)
 end
 
@@ -217,13 +264,32 @@ function efeitos.Premio(posicao, quantia, nome, raridade, cor)
 	pular(escalaAviso, 1.6)
 	task.spawn(tremerCamera)
 	for indice = 1, 16 do
-		task.spawn(moedaVoando, posicao, indice * 0.04)
+		task.spawn(moedaVoando, posicao, indice * 0.04, if indice % 4 == 0 then cor else nil)
 	end
 end
 
 function efeitos.Anuncio(conteudo, cor)
 	mostrarTexto(anuncio, conteudo, cor, 5)
 end
+
+function efeitos.Chuva(quantia, nome)
+	mostrarTexto(anuncio, nome .. " fez chover moedas! +$" .. Config.abreviar(quantia), AMARELO, 5)
+	local personagem = jogador.Character
+	local raiz = personagem and personagem:FindFirstChild("HumanoidRootPart")
+	if raiz then
+		for indice = 1, 40 do
+			local acima = Vector3.new(math.random(-25, 25), 35, math.random(-25, 25))
+			task.delay(indice * 0.05, moedaVoando, raiz.Position + acima, 1 + indice * 0.01)
+		end
+	end
+end
+
+-- Os itens das vitrines giram devagar.
+RunService.RenderStepped:Connect(function(intervalo)
+	for _, item in CollectionService:GetTagged("ItemDaVitrine") do
+		item.CFrame *= CFrame.Angles(0, intervalo * 1.5, 0)
+	end
+end)
 
 efeito.OnClientEvent:Connect(function(tipo, ...)
 	efeitos[tipo](...)

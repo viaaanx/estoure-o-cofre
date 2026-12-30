@@ -27,17 +27,27 @@
       "$className": "ReplicatedStorage",
       "Config": { "$path": "src/shared/Config.luau" },
       "Efeito": { "$className": "RemoteEvent" },
-      "MelhorarForca": { "$className": "RemoteEvent" }
+      "MelhorarForca": { "$className": "RemoteEvent" },
+      "Acao": { "$className": "RemoteEvent" }
     },
     "ServerScriptService": {
       "$className": "ServerScriptService",
-      "Jogo": { "$path": "src/server/Jogo.server.luau" }
+      "Jogo": { "$path": "src/server/Jogo.server.luau" },
+      "Servidor": {
+        "$className": "Folder",
+        "Dados": { "$path": "src/server/Dados.luau" },
+        "Estado": { "$path": "src/server/Estado.luau" },
+        "Loja": { "$path": "src/server/Loja.luau" },
+        "Mapa": { "$path": "src/server/Mapa.luau" },
+        "Vitrine": { "$path": "src/server/Vitrine.luau" }
+      }
     },
     "StarterPlayer": {
       "$className": "StarterPlayer",
       "StarterPlayerScripts": {
         "$className": "StarterPlayerScripts",
-        "Interface": { "$path": "src/client/Interface.client.luau" }
+        "Interface": { "$path": "src/client/Interface.client.luau" },
+        "Paineis": { "$path": "src/client/Paineis.client.luau" }
       }
     }
   }

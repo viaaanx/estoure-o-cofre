@@ -18,18 +18,23 @@ Edite os scripts por aqui, não pelo Studio: o Rojo sobrescreve o que estiver l�
 ## Estrutura
 
 - `default.project.json`: monta o mapa e liga os arquivos ao Studio
-- `src/shared/Config.luau`: vida, prêmios, chances e custos (é aqui que se balanceia)
-- `src/server/Jogo.server.luau`: moedas, dano, cofres e sorteio
-- `src/client/Interface.client.luau`: contador, botão e efeitos
+- `src/shared/Config.luau`: vida, prêmios, chances, custos e itens da loja (é aqui que se balanceia)
+- `src/server/Jogo.server.luau`: cofres, dano, sorteio e entrada dos jogadores
+- `src/server/Dados.luau`: salvamento do progresso
+- `src/server/Estado.luau`: moedas, força, coleção e renascimento
+- `src/server/Loja.luau`: compras com Robux (veja [LOJA.md](LOJA.md))
+- `src/server/Vitrine.luau` e `Mapa.luau`: lotes dos jogadores e cenário
+- `src/client/Interface.client.luau`: contador, botão de Força e efeitos
+- `src/client/Paineis.client.luau`: loja, coleção e renascimento
+- `testes/`: testes do servidor e simulação do ritmo, com `bash testes/rodar.sh`
 
 ## Próximos passos
 
-- [x] Cofre que apanha, treme, explode e volta
-- [x] Cofre fica vermelho conforme perde vida
-- [x] Moedas voando e contador
-- [x] Força que dá para melhorar
-- [x] Cofres maiores
-- [x] Itens com raridade
-- [ ] Vitrine que gera renda
-- [ ] Rebirth
-- [ ] Salvar o progresso do jogador
+- [x] Cofres, moedas, força e itens com raridade
+- [x] Vitrine que gera renda
+- [x] Renascimento
+- [x] Salvar o progresso do jogador
+- [x] Loja de Robux
+- [ ] Criar os passes e produtos no Creator Dashboard
+- [ ] Ranking global
+- [ ] Eventos com hora marcada

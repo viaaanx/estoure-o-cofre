@@ -5,52 +5,109 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage:WaitForChild("Config"))
 local efeito = ReplicatedStorage:WaitForChild("Efeito")
 local melhorarForca = ReplicatedStorage:WaitForChild("MelhorarForca")
+local acao = ReplicatedStorage:WaitForChild("Acao")
+
+local Servidor = script.Parent:WaitForChild("Servidor")
+local Dados = require(Servidor.Dados)
+local Estado = require(Servidor.Estado)
+local Loja = require(Servidor.Loja)
+local Mapa = require(Servidor.Mapa)
+local Vitrine = require(Servidor.Vitrine)
 
 local COR_QUASE_ESTOURANDO = Color3.fromRGB(255, 40, 40)
+local OURO = Color3.fromRGB(255, 205, 50)
 local aleatorio = Random.new()
 local ultimoGolpe = {}
+local combos = {}
+local cofres = {}
 
 ---------------------------------------------------------------- jogadores
 
-local function prepararJogador(jogador)
-	if jogador:FindFirstChild("leaderstats") then
-		return
-	end
-
+local function criarPlacar(jogador)
 	local placar = Instance.new("Folder")
 	placar.Name = "leaderstats"
-
-	local moedas = Instance.new("IntValue")
-	moedas.Name = "Moedas"
-	moedas.Parent = placar
-
-	local forca = Instance.new("IntValue")
-	forca.Name = "Força"
-	forca.Value = 1
-	forca.Parent = placar
-
-	placar.Parent = jogador
+	for _, nome in { "Moedas", "Força", "Renascimentos" } do
+		local valor = Instance.new("IntValue")
+		valor.Name = nome
+		valor.Parent = placar
+	end
+	return placar
 end
 
-Players.PlayerAdded:Connect(prepararJogador)
-for _, jogador in Players:GetPlayers() do
-	prepararJogador(jogador)
+-- Presente do dia e o que a vitrine rendeu com o jogador fora.
+local function darBoasVindas(jogador, dados, ultimaVez)
+	local agora = os.time()
+	local avisos = {}
+
+	if ultimaVez > 0 then
+		local segundos = math.clamp(agora - ultimaVez, 0, Config.HORAS_FORA * 3600)
+		local ganho = math.floor(Estado.renda(jogador) * segundos * Config.RENDA_FORA)
+		if ganho > 0 then
+			Estado.ganhar(jogador, ganho)
+			table.insert(avisos, "Sua vitrine rendeu $" .. Config.abreviar(ganho))
+		end
+	end
+
+	local hoje = agora // 86400
+	if hoje > dados.presenteDia then
+		dados.sequencia = if hoje == dados.presenteDia + 1 then dados.sequencia + 1 else 1
+		dados.presenteDia = hoje
+		local presente = Config.presenteDiario(dados.sequencia, dados.renascimentos, Estado.temPasse(jogador, "VIP"))
+		Estado.ganhar(jogador, presente)
+		table.insert(avisos, "Presente do dia " .. dados.sequencia .. ": +$" .. Config.abreviar(presente))
+	end
+
+	if #avisos > 0 then
+		efeito:FireClient(jogador, "Anuncio", table.concat(avisos, "  •  "), OURO)
+	end
 end
 
-Players.PlayerRemoving:Connect(function(jogador)
-	ultimoGolpe[jogador] = nil
-end)
-
-melhorarForca.OnServerEvent:Connect(function(jogador)
-	local placar = jogador:FindFirstChild("leaderstats")
-	if not placar then
+local function prepararJogador(jogador)
+	local dados = Dados.carregar(jogador)
+	if not dados then
 		return
 	end
 
-	local custo = Config.custoDaForca(placar["Força"].Value)
-	if placar.Moedas.Value >= custo then
-		placar.Moedas.Value -= custo
-		placar["Força"].Value += 1
+	local ultimaVez = dados.ultimaVez -- guarda antes que um salvamento atualize
+	local placar = criarPlacar(jogador)
+	Vitrine.reservar(jogador)
+	Loja.carregarPasses(jogador)
+	if not Dados.pegar(jogador) then
+		Vitrine.liberar(jogador) -- saiu enquanto carregava
+		return
+	end
+
+	placar.Moedas.Value = dados.moedas
+	placar["Força"].Value = dados.forca
+	placar.Renascimentos.Value = dados.renascimentos
+	placar.Parent = jogador
+	Estado.publicar(jogador)
+	Estado.publicarColecao(jogador)
+	darBoasVindas(jogador, dados, ultimaVez)
+end
+
+local function despedir(jogador)
+	ultimoGolpe[jogador] = nil
+	combos[jogador] = nil
+	Vitrine.liberar(jogador)
+	Estado.esquecer(jogador)
+	Dados.encerrar(jogador)
+end
+
+melhorarForca.OnServerEvent:Connect(function(jogador, maximo)
+	Estado.melhorarForca(jogador, maximo == true)
+end)
+
+acao.OnServerEvent:Connect(function(jogador, tipo, valor)
+	if tipo == "Renascer" then
+		if Estado.renascer(jogador) then
+			local vezes = jogador.leaderstats.Renascimentos.Value
+			efeito:FireAllClients("Anuncio", jogador.DisplayName .. " renasceu! (" .. vezes .. ")", Color3.fromRGB(200, 120, 255))
+		end
+	elseif tipo == "Luva" and Estado.temPasse(jogador, "LuvaAutomatica") then
+		jogador:SetAttribute("LuvaLigada", not jogador:GetAttribute("LuvaLigada"))
+	elseif tipo == "Comprar" then
+		Loja.comprar(jogador, valor)
 	end
 end)
 
@@ -114,7 +171,7 @@ local function criarPlaca(corpo, dados)
 	return placa, barra, texto
 end
 
-local function criarCofre(dados, x)
+local function criarCofre(indiceDoCofre, dados, x)
 	local t = dados.tamanho
 	local escuro = dados.cor:Lerp(Color3.new(0, 0, 0), 0.35)
 
@@ -135,7 +192,7 @@ local function criarCofre(dados, x)
 	local placa, barra, texto = criarPlaca(corpo, dados)
 
 	local clique = Instance.new("ClickDetector")
-	clique.MaxActivationDistance = 40
+	clique.MaxActivationDistance = Config.DISTANCIA_DO_GOLPE
 	clique.Parent = modelo
 
 	local vida = dados.vida
@@ -159,23 +216,30 @@ local function criarCofre(dados, x)
 		end
 		placa.Enabled = visivel
 		luz.Enabled = visivel
-		clique.MaxActivationDistance = if visivel then 40 else 0
+		clique.MaxActivationDistance = if visivel then Config.DISTANCIA_DO_GOLPE else 0
 	end
 
 	-- Cada um ganha pela parte do dano que causou, com sorteio próprio.
 	local function premiar()
 		for jogador, dano in danoPorJogador do
-			local placar = jogador:FindFirstChild("leaderstats")
-			if jogador.Parent == Players and placar then
-				local item = Config.sortearItem(aleatorio)
+			local progresso = Dados.pegar(jogador)
+			if progresso then
+				local item, indiceDoItem = Config.sortearItem(aleatorio)
 				local parte = dano / dados.vida
-				local moedas = math.max(1, math.floor(dados.premio * parte * item.multiplicador))
+				local bonus = Estado.multiplicadorDeMoedas(jogador, progresso)
+				local moedas = math.max(1, math.floor(dados.premio * parte * item.multiplicador * bonus))
+				local nome = item.nome
 
-				placar.Moedas.Value += moedas
-				efeito:FireClient(jogador, "Premio", corpo.Position, moedas, item.nome, item.raridade, item.cor)
+				Estado.ganhar(jogador, moedas)
+				-- Só guarda item quem fez pelo menos 5% do estrago.
+				if item.colecionavel and parte >= 0.05 then
+					nome = Config.nomeDoItem(indiceDoCofre, indiceDoItem)
+					Estado.guardarItem(jogador, indiceDoCofre, indiceDoItem)
+				end
+				efeito:FireClient(jogador, "Premio", corpo.Position, moedas, nome, item.raridade, item.cor)
 
 				if item.anunciar then
-					efeito:FireAllClients("Anuncio", jogador.DisplayName .. " achou " .. item.nome .. "!", item.cor)
+					efeito:FireAllClients("Anuncio", jogador.DisplayName .. " achou " .. nome .. "!", item.cor)
 				end
 			end
 		end
@@ -203,32 +267,49 @@ local function criarCofre(dados, x)
 		quebrado = false
 	end
 
-	clique.MouseClick:Connect(function(jogador)
-		local placar = jogador:FindFirstChild("leaderstats")
-		if quebrado or not placar then
+	local function golpear(jogador)
+		local progresso = Dados.pegar(jogador)
+		local personagem = jogador.Character
+		local raiz = personagem and personagem:FindFirstChild("HumanoidRootPart")
+		if quebrado or not progresso or not raiz then
+			return
+		end
+		if (raiz.Position - corpo.Position).Magnitude > Config.DISTANCIA_DO_GOLPE + t then
 			return
 		end
 
 		local agora = os.clock()
-		if agora - (ultimoGolpe[jogador] or 0) < Config.INTERVALO_ENTRE_GOLPES then
+		local intervalo = agora - (ultimoGolpe[jogador] or 0)
+		if intervalo < Config.INTERVALO_ENTRE_GOLPES then
 			return
 		end
 		ultimoGolpe[jogador] = agora
 
-		local dano = math.min(vida, Config.dano(placar["Força"].Value))
+		local combo = if intervalo <= Config.TEMPO_DO_COMBO then math.min((combos[jogador] or 0) + 1, Config.COMBO_MAXIMO) else 0
+		combos[jogador] = combo
+
+		local critico = aleatorio:NextNumber() < Config.CHANCE_DE_CRITICO
+		local dano = Config.dano(progresso.forca, progresso.renascimentos, progresso.turbo > 0)
+		dano = math.floor(dano * (1 + combo / 100) * (if critico then Config.MULTIPLICADOR_CRITICO else 1))
+		dano = math.min(vida, math.max(1, dano))
 		vida -= dano
 		danoPorJogador[jogador] = (danoPorJogador[jogador] or 0) + dano
 
 		atualizarAparencia()
-		efeito:FireAllClients("Golpe", modelo, dano)
+		efeito:FireAllClients("Golpe", modelo, dano, critico, jogador, combo)
 
 		if vida <= 0 then
 			estourar()
 		end
-	end)
+	end
+
+	clique.MouseClick:Connect(golpear)
 
 	atualizarAparencia()
 	modelo.Parent = workspace
+	table.insert(cofres, { corpo = corpo, raio = t / 2, golpear = golpear, inteiro = function()
+		return not quebrado
+	end })
 end
 
 -- Enfileira os cofres da esquerda para a direita, centralizados no mapa.
@@ -239,7 +320,62 @@ for _, dados in Config.Cofres do
 end
 
 local x = -largura / 2
-for _, dados in Config.Cofres do
-	criarCofre(dados, x + dados.tamanho / 2)
+for indice, dados in Config.Cofres do
+	criarCofre(indice, dados, x + dados.tamanho / 2)
 	x += dados.tamanho + ESPACO
 end
+
+---------------------------------------------------------------- partida
+
+Mapa.iniciar(largura)
+Vitrine.iniciar()
+Dados.iniciar()
+Loja.iniciar()
+
+Players.PlayerAdded:Connect(prepararJogador)
+Players.PlayerRemoving:Connect(despedir)
+for _, jogador in Players:GetPlayers() do
+	task.spawn(prepararJogador, jogador)
+end
+
+-- Uma vez por segundo: renda da vitrine e relógio do turbo.
+task.spawn(function()
+	while true do
+		task.wait(1)
+		for _, jogador in Players:GetPlayers() do
+			local dados = Dados.pegar(jogador)
+			if dados and jogador:FindFirstChild("leaderstats") then
+				local total = dados.sobra + Estado.renda(jogador)
+				local inteiras = math.floor(total)
+				dados.sobra = total - inteiras
+				if dados.turbo > 0 then
+					dados.turbo -= 1
+				end
+				Estado.ganhar(jogador, inteiras)
+			end
+		end
+	end
+end)
+
+-- Luva Automática: bate no cofre inteiro mais próximo.
+task.spawn(function()
+	while true do
+		task.wait(Config.INTERVALO_DA_LUVA)
+		for _, jogador in Players:GetPlayers() do
+			local personagem = jogador.Character
+			local raiz = personagem and personagem:FindFirstChild("HumanoidRootPart")
+			if raiz and jogador:GetAttribute("LuvaLigada") and Estado.temPasse(jogador, "LuvaAutomatica") then
+				local perto, menor = nil, Config.ALCANCE_DA_LUVA
+				for _, cofre in cofres do
+					local distancia = (raiz.Position - cofre.corpo.Position).Magnitude - cofre.raio
+					if cofre.inteiro() and distancia < menor then
+						perto, menor = cofre, distancia
+					end
+				end
+				if perto then
+					task.spawn(perto.golpear, jogador)
+				end
+			end
+		end
+	end
+end)
